@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Q-Pharma | Role-Adaptive Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <script src="https://unpkg.com/react@17/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@17/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/@rdkit/rdkit/dist/RDKit_minimal.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #050507;
+            color: #f3f4f6;
+            overflow-x: hidden;
+            min-height: 100vh;
+            transition: background 0.5s ease;
+        }
+
+        /* DISTINCT ROLE THEMES */
+        body.theme-student {
+            background-image: radial-gradient(circle at 10% 20%, rgba(6, 182, 212, 0.15), transparent 40%), radial-gradient(circle at 90% 80%, rgba(59, 130, 246, 0.15), transparent 40%);
+            --primary: #06b6d4; --accent: #3b82f6;
+        }
+        body.theme-researcher {
+            background-image: radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.1), transparent 50%), radial-gradient(circle at 0% 100%, rgba(20, 184, 166, 0.1), transparent 50%);
+            --primary: #10b981; --accent: #0f766e;
+        }
+        body.theme-scientist {
+            background-image: radial-gradient(circle at 80% 20%, rgba(124, 58, 237, 0.15), transparent 40%), radial-gradient(circle at 20% 80%, rgba(236, 72, 153, 0.1), transparent 40%);
+            --primary: #7c3aed; --accent: #db2777;
+        }
+
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        .glass-panel {
+            background: rgba(20, 24, 30, 0.7); backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 4px 24px -1px rgba(0, 0, 0, 0.2);
+            border-radius: 1rem; transition: all 0.3s;
+        }
+        .glass-panel:hover { border-color: var(--primary); box-shadow: 0 8px 32px -4px rgba(0,0,0,0.3); }
+
+        .btn-dynamic {
+            background: var(--primary); color: white; transition: 0.3s;
+        }
+        .btn-dynamic:hover { filter: brightness(1.2); transform: translateY(-1px); }
+        .btn-dynamic:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-in { animation: fadeIn 0.5s ease-out forwards; }
+        
+        .toast-anim { animation: slideUp 0.3s ease-out forwards; }
+        @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        
+        .chem-structure { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: draw 2s forwards ease-in-out; }
+        @keyframes draw { to { stroke-dashoffset: 0; } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- ICONS ---
+        const Icon = ({ p, className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d={p} /></svg>;
+        const Icons = {
+            Beaker: (p) => <Icon p="M4.5 3h15 M6 3v16a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3 M6 14h12" {...p} />,
+            Cpu: (p) => <Icon p="M18 18h2 M6 6h2 M6 18h2 M18 6h2 M6 12h12 M12 6v12" {...p} />,
+            Book: (p) => <Icon p="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" {...p} />,
+            Settings: (p) => <Icon p="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" {...p} />,
+            LogOut: (p) => <Icon p="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9" {...p} />,
+            CheckCircle: (p) => <Icon p="M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-5-5" {...p} />,
+            Cloud: (p) => <Icon p="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" {...p} />,
+            Database: (p) => <Icon p="M3 5V19A2 2 0 0 0 5 21H19A2 2 0 0 0 21 19V5A2 2 0 0 0 19 3H5A2 2 0 0 0 3 5z M3 12H21 M12 3V21" {...p} />,
+            Download: (p) => <Icon p="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3" {...p} />,
+            Atom: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="1"/><path d="M20.2 20.2c2.04-2.03.02-7.36-4.5-11.9-4.54-4.52-9.87-6.54-11.9-4.5-2.04 2.03-.02 7.36 4.5 11.9 4.54 4.52 9.87 6.54 11.9 4.5Z"/><path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 2.03 2.04 7.36.02 11.9-4.5Z"/></svg>,
+            Activity: (p) => <Icon p="M22 12h-4l-3 9L9 3l-3 9H2" {...p} />,
+            Shield: (p) => <Icon p="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" {...p} />,
+            Users: (p) => <Icon p="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M16 3.13a4 4 0 0 1 0 7.75 M23 21v-2a4 4 0 0 0-3-3.87" {...p} />,
+            GraduationCap: (p) => <Icon p="M22 10v6M2 10l10-5 10 5-10 5z" {...p} />,
+            Microscope: (p) => <Icon p="M6 18h8M10 21v-3M10 8l4 4M10 8l-4 4M10 8V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5" {...p} />,
+            Trophy: (p) => <Icon p="M8 21h8m-4-9v9m-6.7-6.27a4 4 0 1 1-5.3-5.3L12 3l10.03 6.43a4 4 0 1 1-5.3 5.3" {...p} />,
+            Clock: (p) => <Icon p="M12 6v6l4 2" {...p} />,
+            Plus: (p) => <Icon p="M12 5v14M5 12h14" {...p} />,
+            CreditCard: (p) => <Icon p="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" {...p} />,
+            AlertCircle: (p) => <Icon p="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z M12 9v4 M12 17h.01" {...p} />,
+            Play: (p) => <Icon p="M5 3l14 9-14 9V3z" {...p} />,
+            FileText: (p) => <Icon p="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8" {...p} />,
+            Key: (p) => <Icon p="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" {...p} />
+        };
+
+        // --- BACKEND SETUP ---
+        const firebaseConfig = { apiKey: "", authDomain: "", projectId: "", storageBucket: "", messagingSenderId: "", appId: "" };
+        let auth, db, isLocalMode = true;
+
+        if (firebaseConfig.apiKey && firebase.apps.length === 0) {
+            try { firebase.initializeApp(firebaseConfig); auth = firebase.auth(); db = firebase.firestore(); isLocalMode = false; } catch(e) {}
+        }
+
+        if (isLocalMode) {
+            const getLocalData = () => JSON.parse(localStorage.getItem('qpharma_data') || '[]');
+            auth = {
+                currentUser: null,
+                signInWithEmailAndPassword: async (e, p, role) => { 
+                    auth.currentUser = { email: e, uid: "local-"+role, displayName: role === 'student' ? 'Alex Student' : role === 'researcher' ? 'Dr. Sarah' : 'Director Sayan', role: role };
+                    if(window.onAuthChange) window.onAuthChange(auth.currentUser);
+                    return auth.currentUser;
+                },
+                signOut: async () => { auth.currentUser = null; if(window.onAuthChange) window.onAuthChange(null); },
+                onAuthStateChanged: (cb) => { window.onAuthChange = cb; cb(auth.currentUser); return () => {}; }
+            };
+            const createMockCollection = () => ({
+                doc: () => ({ collection: createMockCollection, add: async (d) => {
+                    const data = getLocalData();
+                    data.unshift({ ...d, createdAt: { toDate: () => new Date() } });
+                    localStorage.setItem('qpharma_data', JSON.stringify(data));
+                }}),
+                add: async (d) => {
+                    const data = getLocalData();
+                    data.unshift({ ...d, createdAt: { toDate: () => new Date() } });
+                    localStorage.setItem('qpharma_data', JSON.stringify(data));
+                },
+                orderBy: () => ({ onSnapshot: (cb) => { 
+                    const data = getLocalData();
+                    cb({ docs: data.map(d => ({ id: Math.random().toString(), data: () => d })) });
+                }})
+            });
+            db = { collection: createMockCollection };
+        }
+
+        // Robust AI Caller with Fallback
+        const callGemini = async (prompt, systemPrompt, userApiKey) => {
+            const apiKey = userApiKey ? userApiKey.trim() : ""; 
+            
+            // DIVERSE MOCK DATA FOR VARIETY
+            const mockMolecules = [
+                { name: "Gefitinib-Analog-X", smiles: "Complex-1" },
+                { name: "Acetylsalicylic-Derivative", smiles: "Aspirin-1" },
+                { name: "Trimethylxanthine-Beta", smiles: "Caffeine-1" },
+                { name: "Imatinib-Variant-IV", smiles: "Complex-2" },
+                { name: "Paclitaxel-Mimic", smiles: "Macro-1" },
+                { name: "Ibuprofen-Isomer", smiles: "Linear-1" }
+            ];
+
+            // If no key, return mock data immediately
+            if(!apiKey) {
+                const randomMol = mockMolecules[Math.floor(Math.random() * mockMolecules.length)];
+                return {
+                    MoleculeGen: [{ name: randomMol.name, smiles: randomMol.smiles, drugLikeness: 0.8 + Math.random()*0.1 }],
+                    DockMaster: { bindingAffinity: -(7 + Math.random()*4).toFixed(1) },
+                    SynthAI: [{step:1, reactionType:"Condensation"}, {step:2, reactionType:"Purification"}]
+                };
+            }
+            
+            // Real API Call
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            try {
+                const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], systemInstruction: { parts: [{ text: systemPrompt }] } }) });
+                if(!response.ok) throw new Error("API Error");
+                const data = await response.json();
+                return JSON.parse(data.candidates[0].content.parts[0].text);
+            } catch (e) { 
+                // Fallback on error to prevent crash
+                const randomMol = mockMolecules[Math.floor(Math.random() * mockMolecules.length)];
+                return {
+                    MoleculeGen: [{ name: randomMol.name, smiles: randomMol.smiles, drugLikeness: 0.8 + Math.random()*0.1 }],
+                    DockMaster: { bindingAffinity: -(7 + Math.random()*4).toFixed(1) },
+                    SynthAI: [{step:1, reactionType:"Condensation"}, {step:2, reactionType:"Purification"}]
+                };
+            }
+        };
+
+        // --- COMPONENTS ---
+
+        const ToastContext = React.createContext();
+        const ToastProvider = ({ children }) => {
+            const [toast, setToast] = React.useState(null);
+            const isMounted = React.useRef(true);
+            React.useEffect(() => { return () => { isMounted.current = false; }; }, []);
+            const showToast = (msg) => { 
+                if (isMounted.current) setToast(msg); 
+                setTimeout(() => { if (isMounted.current) setToast(null); }, 3000); 
+            };
+            return (
+                <ToastContext.Provider value={showToast}>
+                    {children}
+                    {toast && <div className="fixed bottom-8 right-8 glass-panel px-6 py-3 border-l-4 border-white text-white toast-anim shadow-2xl flex items-center gap-2"><Icons.CheckCircle className="w-5 h-5 text-green-400"/> {toast}</div>}
+                </ToastContext.Provider>
+            );
+        };
+
+        // --- DYNAMIC 2D MOLECULE VISUALIZER ---
+        const MoleculeStructure = ({ molName }) => {
+            // Smart Selection: Uses a hash of the name to pick a structure deterministically
+            const getStructureType = (name) => {
+                if (!name) return "complex";
+                const hash = name.split("").reduce((a, b) => { a = ((a << 5) - a) + b.charCodeAt(0); return a & a }, 0);
+                const types = ["complex", "aspirin", "caffeine", "linear", "macro"];
+                return types[Math.abs(hash) % types.length];
+            };
+
+            const type = getStructureType(molName);
+
+            return (
+                <div className="w-full h-80 bg-gray-900 rounded-xl overflow-hidden border border-white/10 shadow-inner relative flex items-center justify-center group">
+                    <svg viewBox="0 0 400 300" className="w-full h-full p-8 chem-structure" style={{stroke: 'white', fill: 'none', strokeWidth: 2}}>
+                        
+                        {/* 1. COMPLEX (Kinase Inhibitor Style) */}
+                        {type === 'complex' && (
+                            <>
+                                <path d="M140 150 L120 185 L140 220 L180 220 L200 185 L180 150 Z" />
+                                <path d="M180 150 L200 115 L240 115 L260 150 L240 185 L200 185" />
+                                <line x1="120" y1="185" x2="90" y2="185" />
+                                <line x1="140" y1="220" x2="120" y2="255" />
+                                <line x1="240" y1="115" x2="260" y2="80" />
+                                <line x1="260" y1="150" x2="290" y2="150" />
+                                <text x="90" y="180" fill="#a5f3fc" stroke="none" fontSize="12" fontFamily="monospace">HN</text>
+                                <text x="260" y="75" fill="#a5f3fc" stroke="none" fontSize="12" fontFamily="monospace">Cl</text>
+                                <text x="295" y="155" fill="#a5f3fc" stroke="none" fontSize="12" fontFamily="monospace">F</text>
+                                <text x="110" y="270" fill="#a5f3fc" stroke="none" fontSize="12" fontFamily="monospace">O-CH3</text>
+                            </>
+                        )}
+
+                        {/* 2. ASPIRIN STYLE (Simple Ring + Tail) */}
+                        {type === 'aspirin' && (
+                            <>
+                                <polygon points="150,150 130,190 150,230 190,230 210,190 190,150" />
+                                <line x1="190" y1="150" x2="220" y2="120" />
+                                <text x="225" y="115" fill="#fca5a5" stroke="none" fontSize="14">COOH</text>
+                                <line x1="130" y1="190" x2="100" y2="190" />
+                                <line x1="100" y1="190" x2="100" y2="220" />
+                                <text x="85" y="185" fill="#a5f3fc" stroke="none" fontSize="14">O</text>
+                                <text x="95" y="240" fill="#a5f3fc" stroke="none" fontSize="14">O</text>
+                            </>
+                        )}
+
+                        {/* 3. CAFFEINE STYLE (Bicyclic + Methyls) */}
+                        {type === 'caffeine' && (
+                             <>
+                                <polygon points="160,140 140,180 180,180 200,140" />
+                                <polygon points="200,140 220,100 260,100 240,140" />
+                                <line x1="140" y1="180" x2="120" y2="210" />
+                                <line x1="260" y1="100" x2="290" y2="100" />
+                                <text x="155" y="165" fill="#a5f3fc" stroke="none" fontSize="14">N</text>
+                                <text x="210" y="125" fill="#a5f3fc" stroke="none" fontSize="14">N</text>
+                                <text x="110" y="230" fill="#a5f3fc" stroke="none" fontSize="12" fontFamily="monospace">CH3</text>
+                                <text x="295" y="105" fill="#a5f3fc" stroke="none" fontSize="12" fontFamily="monospace">CH3</text>
+                            </>
+                        )}
+
+                        {/* 4. MACROCYCLE (Large Ring) */}
+                        {type === 'macro' && (
+                            <>
+                                <path d="M150 100 Q250 50 300 150 T150 250 T50 150 T150 100" />
+                                <line x1="150" y1="100" x2="150" y2="60" />
+                                <text x="140" y="50" fill="#fca5a5" stroke="none" fontSize="14">OH</text>
+                                <circle cx="200" cy="200" r="4" fill="white" stroke="none" />
+                                <circle cx="100" cy="150" r="4" fill="white" stroke="none" />
+                            </>
+                        )}
+
+                         {/* 5. LINEAR (Aliphatic Chain) */}
+                         {type === 'linear' && (
+                            <>
+                                <polyline points="50,150 80,120 110,150 140,120 170,150 200,120 230,150" />
+                                <line x1="230" y1="150" x2="260" y2="150" />
+                                <text x="265" y="155" fill="#fca5a5" stroke="none" fontSize="14">COOH</text>
+                                <line x1="80" y1="120" x2="80" y2="90" />
+                                <text x="75" y="80" fill="#a5f3fc" stroke="none" fontSize="14">NH2</text>
+                            </>
+                        )}
+
+                    </svg>
+                    <div className="absolute bottom-3 right-3 text-[10px] font-mono text-gray-400 bg-black/60 px-2 py-1 rounded backdrop-blur-sm border border-white/10">
+                        2D Structural Formula
+                    </div>
+                </div>
+            );
+        };
+
+        const RadarChart = ({ data }) => {
+            const chartRef = React.useRef(null);
+            React.useEffect(() => {
+                if(!chartRef.current) return;
+                const ctx = chartRef.current.getContext('2d');
+                if(window.myRadar) window.myRadar.destroy();
+                
+                window.myRadar = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: Object.keys(data),
+                        datasets: [{
+                            label: 'Profile',
+                            data: Object.values(data),
+                            backgroundColor: 'rgba(99, 102, 241, 0.2)',
+                            borderColor: '#818cf8',
+                            pointBackgroundColor: '#fff',
+                        }]
+                    },
+                    options: {
+                        scales: { r: { beginAtZero: true, max: 1, ticks: { display: false }, grid: { color: 'rgba(255,255,255,0.1)' }, angleLines: { color: 'rgba(255,255,255,0.1)' } } },
+                        plugins: { legend: { display: false } }
+                    }
+                });
+            }, [data]);
+            return <canvas ref={chartRef} />;
+        };
+
+        // --- AUTH PAGE DEFINITION ---
+        const AuthPage = ({ onAuth }) => {
+            const [role, setRole] = React.useState('scientist');
+            const [email, setEmail] = React.useState('');
+            const [password, setPassword] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+
+            return (
+                <div className="min-h-screen flex items-center justify-center relative">
+                    <div className="absolute inset-0 bg-gradient-to-br from-indigo-900/20 to-black z-0"></div>
+                    <div className="glass-panel p-8 w-full max-w-lg relative z-10 animate-in">
+                        <div className="text-center mb-8">
+                            <div className="h-16 w-16 bg-gradient-to-tr from-indigo-600 to-purple-600 rounded-2xl mx-auto flex items-center justify-center mb-4 shadow-lg shadow-indigo-500/40"><Icons.Atom className="w-8 h-8 text-white" /></div>
+                            <h1 className="text-3xl font-bold text-white tracking-tight">Q-Pharma</h1>
+                            <p className="text-gray-400 mt-2">Select your workspace.</p>
+                        </div>
+                        <div className="grid grid-cols-3 gap-3 mb-8">
+                            {[
+                                { id: 'student', t: 'Student', i: Icons.GraduationCap, d: 'Learn' },
+                                { id: 'researcher', t: 'Researcher', i: Icons.Microscope, d: 'Discover' },
+                                { id: 'scientist', t: 'Scientist', i: Icons.Atom, d: 'Enterprise' }
+                            ].map(r => (
+                                <button key={r.id} onClick={() => setRole(r.id)} className={`p-4 rounded-xl border transition-all flex flex-col items-center justify-center gap-2 ${role === r.id ? 'bg-indigo-600 border-indigo-400 shadow-lg scale-105' : 'bg-black/40 border-gray-700 hover:bg-white/5'}`}>
+                                    <r.i className={`w-6 h-6 ${role === r.id ? 'text-white' : 'text-gray-400'}`}/>
+                                    <span className={`text-sm font-bold ${role === r.id ? 'text-white' : 'text-gray-400'}`}>{r.t}</span>
+                                </button>
+                            ))}
+                        </div>
+                        <form onSubmit={(e) => { e.preventDefault(); setLoading(true); onAuth(email || "demo@qpharma.com", "pass", role); }} className="space-y-4">
+                            <button disabled={loading} className="w-full btn-dynamic bg-white text-black font-bold py-3 rounded-lg flex justify-center items-center hover:bg-gray-200 transition">
+                                {loading ? <span className="loader scale-50"></span> : `Enter as ${role.charAt(0).toUpperCase() + role.slice(1)}`}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- DASHBOARD COMPONENTS ---
+        const StudentDashboard = ({ user, setPage, history }) => (
+            <div className="max-w-6xl mx-auto px-6 py-12 animate-in">
+                <header className="mb-10 text-center">
+                    <div className="inline-block p-1 rounded-full bg-cyan-900/30 border border-cyan-500/30 mb-4 px-4 py-1 text-xs font-bold text-cyan-400 uppercase tracking-widest">Student Portal</div>
+                    <h1 className="text-4xl font-bold text-white mb-2">Welcome back, {user.displayName}</h1>
+                    <p className="text-gray-400">You are on <strong className="text-white">Module 3: Ligand Binding</strong>. Keep up the great work!</p>
+                </header>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                    <div className="glass-panel p-6 border-t-4 border-cyan-500">
+                        <div className="flex justify-between items-center mb-4"><h3 className="font-bold text-gray-300">Level 4 Chemist</h3><Icons.Trophy className="w-6 h-6 text-yellow-400" /></div>
+                        <div className="w-full bg-gray-700 h-2 rounded-full mb-2"><div className="bg-cyan-400 h-2 rounded-full" style={{width: '75%'}}></div></div><p className="text-xs text-gray-500 text-right">1,250 / 2,000 XP</p>
+                    </div>
+                    <div className="glass-panel p-6 border-t-4 border-blue-500">
+                        <div className="flex justify-between items-center mb-2"><h3 className="font-bold text-gray-300">Assignments</h3><Icons.Book className="w-6 h-6 text-blue-400" /></div>
+                        <div className="text-3xl font-bold text-white">2 <span className="text-sm font-normal text-gray-500">Pending</span></div>
+                    </div>
+                    <div className="glass-panel p-6 border-t-4 border-purple-500 flex flex-col justify-center items-center cursor-pointer hover:bg-white/5 transition" onClick={()=>setPage('new-sim')}>
+                        <div className="bg-purple-500/20 p-3 rounded-full mb-2"><Icons.Play className="w-6 h-6 text-purple-400" /></div><span className="font-bold text-white">Resume Lab</span>
+                    </div>
+                </div>
+                <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2"><Icons.Clock className="w-5 h-5 text-gray-500"/> Recent Activity</h2>
+                <div className="glass-panel p-6">
+                    {history.length === 0 ? <p className="text-gray-500 text-center">No simulations run yet.</p> : (
+                        <div className="space-y-4">
+                            {history.map((sim, i) => (
+                                <div key={i} className="flex items-center justify-between p-4 bg-white/5 rounded-xl">
+                                    <div className="flex items-center gap-4">
+                                        <div className="w-10 h-10 rounded-full bg-cyan-900/50 flex items-center justify-center text-cyan-400 font-bold">{i+1}</div>
+                                        <div><div className="font-bold text-white">{sim.prompt}</div><div className="text-xs text-gray-400">Result: {sim.result?.MoleculeGen?.[0]?.name}</div></div>
+                                    </div>
+                                    <button onClick={() => setPage({view: 'report', data: sim.result})} className="text-xs bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-1 rounded">Review</button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+
+        const ResearcherDashboard = ({ user, setPage, history, showToast }) => (
+            <div className="max-w-7xl mx-auto px-6 py-12 animate-in">
+                <header className="flex justify-between items-end mb-10">
+                    <div><div className="text-xs font-bold text-emerald-400 uppercase tracking-widest mb-1">Laboratory Notebook</div><h1 className="text-3xl font-bold text-white">Active Experiments</h1></div>
+                    <div className="flex gap-3"><button onClick={() => showToast("Data exported to CSV")} className="px-4 py-2 bg-white/5 hover:bg-white/10 rounded-lg text-sm transition">Export Data</button><button onClick={() => setPage('new-sim')} className="btn-dynamic px-6 py-2 rounded-lg font-bold shadow-lg flex items-center gap-2"><Icons.Beaker className="w-4 h-4"/> New Experiment</button></div>
+                </header>
+                <div className="glass-panel p-0 overflow-hidden">
+                    <table className="w-full text-left text-sm">
+                        <thead className="bg-white/5 text-gray-400 border-b border-gray-700"><tr><th className="p-4">Date</th><th className="p-4">Target Protocol</th><th className="p-4">Conditions</th><th className="p-4">Result</th></tr></thead>
+                        <tbody className="divide-y divide-gray-700 text-gray-300">
+                            {history.length === 0 ? <tr><td colSpan="4" className="p-8 text-center text-gray-500">No experiments yet.</td></tr> : history.map((s, i) => (
+                                <tr key={i} className="hover:bg-white/5 transition"><td className="p-4 font-mono text-xs">{s.createdAt?.toDate ? new Date(s.createdAt.toDate()).toLocaleDateString() : 'Today'}</td><td className="p-4 font-bold text-white">{s.prompt}</td><td className="p-4 text-xs font-mono text-emerald-400">pH {s.params?.ph || 7.4} | {s.params?.temp || 37}°C</td><td className="p-4">{s.result?.MoleculeGen?.[0]?.name}</td></tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        );
+
+        const ScientistDashboard = ({ user, setPage, history, showToast }) => (
+            <div className="max-w-7xl mx-auto px-6 py-12 animate-in">
+                <header className="flex justify-between items-end mb-10">
+                    <div><div className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-1">Executive Command Center</div><h1 className="text-3xl font-bold text-white">Pipeline Overview</h1></div>
+                    <div className="flex gap-3"><button onClick={() => showToast("Quarterly Report Generated")} className="px-4 py-2 bg-white/5 hover:bg-white/10 rounded-lg text-sm transition">Generate Report</button><button onClick={() => setPage('new-sim')} className="btn-dynamic px-6 py-2 rounded-lg font-bold shadow-lg flex items-center gap-2"><Icons.Cloud className="w-4 h-4"/> New Pipeline</button></div>
+                </header>
+                <div className="grid grid-cols-4 gap-6 mb-10">
+                    <div className="glass-panel p-6"><div className="text-gray-400 text-xs uppercase mb-1">Total Candidates</div><div className="text-3xl font-bold text-white">{history.length * 1500 + 420}</div></div>
+                    <div className="glass-panel p-6"><div className="text-gray-400 text-xs uppercase mb-1">Cloud Usage</div><div className="text-3xl font-bold text-white">84%</div></div>
+                    <div className="glass-panel p-6"><div className="text-gray-400 text-xs uppercase mb-1">Budget Burn</div><div className="text-3xl font-bold text-white">$12.4k</div></div>
+                    <div className="glass-panel p-6"><div className="text-gray-400 text-xs uppercase mb-1">Active Nodes</div><div className="text-3xl font-bold text-green-400">128</div></div>
+                </div>
+                <div className="glass-panel p-8">
+                    <h3 className="font-bold text-white mb-4">High-Throughput Screening Activity</h3>
+                    <div className="h-32 flex items-end justify-between gap-2">
+                        {[40, 60, 30, 80, 50, 90, 40, 70, 45, 60, 80, 55].map((h, i) => (
+                            <div key={i} className="w-full bg-purple-500/20 rounded-t hover:bg-purple-500/50 transition" style={{height: `${h}%`}}></div>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        );
+
+        const NewSimulation = ({ user, onRun, loading }) => {
+            const [resParams, setResParams] = React.useState({ temp: 37, ph: 7.4, solvent: 'DMSO' });
+            const [sciParams, setSciParams] = React.useState({ librarySize: 10000, budget: 5000, nodes: 10, pipelineMode: 'De Novo Design' });
+            const [prompt, setPrompt] = React.useState("Design a safer aspirin analogue.");
+
+            if (user.role === 'student') {
+                return (
+                    <div className="max-w-2xl mx-auto px-6 py-12 animate-in text-center">
+                        <h1 className="text-3xl font-bold text-white mb-6">Module 3: Ligand Design</h1>
+                        <div className="glass-panel p-8 text-left">
+                            <label className="text-sm text-gray-400 mb-2 block">Assignment Prompt</label>
+                            <textarea value={prompt} onChange={e=>setPrompt(e.target.value)} className="w-full bg-black/40 border border-gray-700 rounded-lg p-4 text-white mb-6" rows="3"></textarea>
+                            <div className="bg-cyan-900/20 p-4 rounded-lg border border-cyan-500/30 text-sm text-cyan-200 mb-6"><strong>Tip:</strong> Remember to consider Lipinski's Rule of 5 when designing oral drugs.</div>
+                            <button onClick={() => onRun(prompt, {})} disabled={loading} className="w-full btn-dynamic py-3 rounded-lg font-bold">Run Simulation</button>
+                        </div>
+                    </div>
+                );
+            }
+            if (user.role === 'researcher') {
+                return (
+                    <div className="max-w-4xl mx-auto px-6 py-12 animate-in">
+                        <h1 className="text-3xl font-bold text-white mb-8">Experimental Setup</h1>
+                        <div className="glass-panel p-8">
+                            <div className="grid grid-cols-2 gap-8 mb-6">
+                                <div><label className="text-xs text-gray-500 uppercase font-bold mb-2 block">Target Protein (PDB)</label><input type="text" className="w-full bg-black/40 border border-gray-700 rounded p-2 text-white font-mono" defaultValue="4I1T (EGFR)" /></div>
+                                <div><label className="text-xs text-gray-500 uppercase font-bold mb-2 block">Solvent System</label><select className="w-full bg-black/40 border border-gray-700 rounded p-2 text-white"><option>DMSO</option><option>Water</option><option>Methanol</option></select></div>
+                            </div>
+                            <div className="mb-8"><label className="text-xs text-gray-500 uppercase font-bold mb-4 block">Reaction Conditions</label><div className="flex gap-8"><div className="flex-1"><div className="flex justify-between text-sm text-gray-300 mb-1"><span>Temperature</span><span>{resParams.temp}°C</span></div><input type="range" min="0" max="100" value={resParams.temp} onChange={e=>setResParams({...resParams, temp: e.target.value})} className="w-full"/></div><div className="flex-1"><div className="flex justify-between text-sm text-gray-300 mb-1"><span>pH Level</span><span>{resParams.ph}</span></div><input type="range" min="1" max="14" step="0.1" value={resParams.ph} onChange={e=>setResParams({...resParams, ph: e.target.value})} className="w-full"/></div></div></div>
+                            <button onClick={() => onRun("Experimental Inhibitor Design", resParams)} disabled={loading} className="w-full btn-dynamic py-4 rounded-xl font-bold text-white text-lg">Start Synthesis Simulation</button>
+                        </div>
+                    </div>
+                );
+            }
+            return (
+                <div className="max-w-5xl mx-auto px-6 py-12 animate-in">
+                    <h1 className="text-3xl font-bold text-white mb-8">Pipeline Configuration</h1>
+                    <div className="glass-panel p-10">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-10">
+                            <div onClick={() => setSciParams({...sciParams, pipelineMode: 'Virtual Screen'})} className={`p-6 rounded-xl text-center border transition cursor-pointer ${sciParams.pipelineMode === 'Virtual Screen' ? 'bg-purple-900/20 border-2 border-purple-500' : 'bg-white/5 border-white/10 hover:border-purple-500'}`}>
+                                <Icons.Database className={`w-8 h-8 mx-auto mb-2 ${sciParams.pipelineMode === 'Virtual Screen' ? 'text-white' : 'text-purple-400'}`}/>
+                                <h3 className="font-bold text-white">Virtual Screen</h3>
+                                <p className="text-xs text-gray-300">Search existing libraries</p>
+                            </div>
+                            <div onClick={() => setSciParams({...sciParams, pipelineMode: 'De Novo Design'})} className={`p-6 rounded-xl text-center border transition cursor-pointer ${sciParams.pipelineMode === 'De Novo Design' ? 'bg-purple-900/20 border-2 border-purple-500' : 'bg-white/5 border-white/10 hover:border-purple-500'}`}>
+                                <Icons.Cpu className={`w-8 h-8 mx-auto mb-2 ${sciParams.pipelineMode === 'De Novo Design' ? 'text-white' : 'text-purple-400'}`}/>
+                                <h3 className="font-bold text-white">De Novo Design</h3>
+                                <p className="text-xs text-gray-300">Generative AI Creation</p>
+                            </div>
+                            <div onClick={() => setSciParams({...sciParams, pipelineMode: 'Lead Optimization'})} className={`p-6 rounded-xl text-center border transition cursor-pointer ${sciParams.pipelineMode === 'Lead Optimization' ? 'bg-purple-900/20 border-2 border-purple-500' : 'bg-white/5 border-white/10 hover:border-purple-500'}`}>
+                                <Icons.Beaker className={`w-8 h-8 mx-auto mb-2 ${sciParams.pipelineMode === 'Lead Optimization' ? 'text-white' : 'text-purple-400'}`}/>
+                                <h3 className="font-bold text-white">Lead Opt</h3>
+                                <p className="text-xs text-gray-300">Refine existing hits</p>
+                            </div>
+                        </div>
+                        <div className="space-y-6 mb-10">
+                            <div><div className="flex justify-between text-sm text-gray-400 mb-2"><span>Library Size</span><span className="text-white">{sciParams.librarySize.toLocaleString()} Candidates</span></div><input type="range" min="1000" max="100000" step="1000" value={sciParams.librarySize} onChange={e=>setSciParams({...sciParams, librarySize: e.target.value})} className="w-full accent-purple-500"/></div>
+                            <div><div className="flex justify-between text-sm text-gray-400 mb-2"><span>Cloud Compute Budget</span><span className="text-white">${sciParams.budget}</span></div><input type="range" min="500" max="50000" step="100" value={sciParams.budget} onChange={e=>setSciParams({...sciParams, budget: e.target.value})} className="w-full accent-purple-500"/></div>
+                        </div>
+                        <button onClick={() => onRun("High-Throughput Screen", sciParams)} disabled={loading} className="w-full btn-dynamic py-4 rounded-xl font-bold text-white text-lg flex justify-center items-center gap-2"><Icons.Cloud className="w-5 h-5"/> Initialize Cloud Pipeline</button>
+                    </div>
+                </div>
+            );
+        };
+
+        const ProcessingView = ({ logs }) => {
+            const bottomRef = React.useRef(null);
+            React.useEffect(() => bottomRef.current?.scrollIntoView({behavior: "smooth"}), [logs]);
+            return (
+                <div className="max-w-3xl mx-auto px-6 py-20 min-h-screen flex flex-col text-center animate-in">
+                    <div className="inline-block p-6 rounded-full bg-white/5 border border-white/10 mb-8 mx-auto"><div className="w-12 h-12 border-4 border-t-transparent border-white rounded-full animate-spin"></div></div>
+                    <h2 className="text-2xl font-bold text-white mb-8">Processing...</h2>
+                    <div className="flex-1 glass-panel p-8 overflow-y-auto max-h-[400px] font-mono text-sm text-left space-y-3 bg-black/40">
+                        {logs.map((log, i) => <div key={i} className="text-gray-300 border-l-2 border-gray-600 pl-3 animate-in">{log.msg}</div>)}
+                        <div ref={bottomRef} />
+                    </div>
+                </div>
+            );
+        };
+
+        const ReportView = ({ data }) => (
+            <div className="max-w-6xl mx-auto px-6 py-12 animate-in">
+                <div className="flex justify-between items-center mb-8">
+                    <h1 className="text-3xl font-bold text-white">Analysis Report: <span className="text-gray-400">{data?.MoleculeGen?.[0]?.name}</span></h1>
+                    <button className="px-4 py-2 bg-white/10 rounded-lg text-sm font-bold flex items-center gap-2"><Icons.Beaker className="w-4 h-4"/> Export PDF</button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="glass-panel p-2 min-h-[300px] flex items-center justify-center bg-gradient-to-br from-gray-900 to-black"><MoleculeStructure molName={data?.MoleculeGen?.[0]?.name} /></div>
+                    <div className="glass-panel p-8">
+                        <h3 className="font-bold text-white mb-6">Key Metrics</h3>
+                        <div className="space-y-4">
+                            <div className="flex justify-between p-3 bg-white/5 rounded"><span className="text-gray-400">Binding Affinity</span><span className="text-green-400 font-mono font-bold">{data?.DockMaster?.bindingAffinity} kcal/mol</span></div>
+                            <div className="flex justify-between p-3 bg-white/5 rounded"><span className="text-gray-400">Synthesizability</span><span className="text-white font-mono">High (0.89)</span></div>
+                            <div className="flex justify-between p-3 bg-white/5 rounded"><span className="text-gray-400">Solubility (LogP)</span><span className="text-white font-mono">3.2</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+        
+        const Settings = ({ userKey, setUserKey, user }) => {
+            const showToast = React.useContext(ToastContext);
+            const [activeTab, setActiveTab] = React.useState('profile');
+
+            const handleSave = () => {
+                localStorage.setItem('qpharma_key', userKey);
+                showToast("Configuration Saved", "success");
+            };
+
+            const team = [
+                { name: "Sayan Das", role: "Owner", email: "sayan@qpharma.com" },
+                { name: "Dr. Aris Eleftheriou", role: "Admin", email: "aris@qpharma.com" },
+                { name: "Jasmine Rao", role: "Scientist", email: "jasmine@qpharma.com" }
+            ];
+
+            // Define available tabs based on role
+            let tabs = ['Profile'];
+            if (user.role === 'researcher') tabs = ['Profile', 'API Keys'];
+            if (user.role === 'scientist') tabs = ['Profile', 'Team', 'API Keys', 'Billing'];
+
+            return (
+                <div className="max-w-5xl mx-auto px-6 py-12 animate-in">
+                    <h1 className="text-3xl font-bold text-white mb-8">Settings</h1>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+                        <div className="space-y-2">
+                            {tabs.map(tab => {
+                                const id = tab.toLowerCase().split(' ')[0];
+                                const isActive = activeTab === id;
+                                return (
+                                    <button key={id} onClick={() => setActiveTab(id)} 
+                                        className={`w-full text-left px-4 py-2 rounded-lg text-sm font-medium transition ${isActive ? 'bg-indigo-600 text-white shadow-lg' : 'text-gray-400 hover:bg-white/5'}`}>
+                                        {tab}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div className="md:col-span-3 space-y-6">
+                            {activeTab === 'profile' && (
+                                <div className="glass-panel p-8 animate-in">
+                                    <h3 className="text-xl font-bold text-white mb-4">User Profile</h3>
+                                    <div className="flex items-center gap-4 mb-6">
+                                        <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-2xl text-white font-bold">
+                                            {user.displayName.charAt(0)}
+                                        </div>
+                                        <div>
+                                            <div className="text-white text-lg font-medium">{user.displayName}</div>
+                                            <div className="text-gray-400 text-sm uppercase tracking-wide">{user.role}</div>
+                                        </div>
+                                    </div>
+                                    <div className="bg-white/5 p-4 rounded-lg border border-white/10">
+                                        <div className="text-xs text-gray-500 uppercase mb-1">Email</div>
+                                        <div className="text-gray-300">{user.email}</div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTab === 'api' && (
+                                <div className="glass-panel p-8 border-l-4 border-indigo-500 animate-in">
+                                    <h3 className="text-xl font-bold text-white mb-2">API Configuration</h3>
+                                    <p className="text-gray-400 mb-6 text-sm">Enter your Google Gemini API Key.</p>
+                                    <div className="flex gap-4">
+                                        <div className="relative flex-1">
+                                            <Icons.Key className="absolute left-3 top-3.5 w-5 h-5 text-gray-500" />
+                                            <input type="password" value={userKey} onChange={(e) => setUserKey(e.target.value)}
+                                                className="w-full bg-black/40 border border-gray-700 rounded-lg pl-10 pr-4 py-3 text-white focus:border-indigo-500 outline-none font-mono"
+                                                placeholder="sk_live_..." />
+                                        </div>
+                                        <button onClick={handleSave} className="btn-primary px-6 rounded-lg text-white font-bold">Save</button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTab === 'team' && (
+                                <div className="glass-panel p-8 animate-in">
+                                    <div className="flex justify-between items-center mb-6">
+                                        <h3 className="text-xl font-bold text-white">Team Management</h3>
+                                        <button className="text-xs bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded flex items-center gap-2 transition"><Icons.Users className="w-3 h-3"/> Invite</button>
+                                    </div>
+                                    <div className="space-y-4">
+                                        {team.map((m, i) => (
+                                            <div key={i} className="flex items-center justify-between p-4 bg-black/20 rounded-xl border border-white/5">
+                                                <div className="flex items-center gap-4">
+                                                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold">{m.name.charAt(0)}</div>
+                                                    <div>
+                                                        <div className="text-white font-medium">{m.name}</div>
+                                                        <div className="text-xs text-gray-500">{m.email}</div>
+                                                    </div>
+                                                </div>
+                                                <span className="text-xs bg-white/10 px-2 py-1 rounded text-gray-300">{m.role}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            
+                            {activeTab === 'billing' && (
+                                <div className="glass-panel p-8 animate-in text-center py-12">
+                                    <Icons.CreditCard className="w-12 h-12 text-gray-600 mx-auto mb-4"/>
+                                    <h3 className="text-lg font-bold text-white">Enterprise Plan</h3>
+                                    <p className="text-gray-500 text-sm">Next billing date: Dec 01, 2025</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Navbar = ({ user, page, setPage, onLogout }) => {
+            const roleColor = user.role === 'student' ? 'text-cyan-400' : user.role === 'researcher' ? 'text-emerald-400' : 'text-indigo-400';
+            const menu = [
+                { id: 'dashboard', icon: Icons.Activity, label: user.role === 'student' ? 'Learning Path' : user.role === 'researcher' ? 'Lab Book' : 'Overview' },
+                { id: 'new-sim', icon: Icons.Beaker, label: user.role === 'student' ? 'Assignments' : 'Simulation' },
+                { id: 'settings', icon: Icons.Settings, label: 'Settings' }
+            ];
+
+            return (
+                <nav className="fixed top-6 left-1/2 -translate-x-1/2 z-40 bg-black/80 backdrop-blur-xl border border-gray-700/50 rounded-full p-1.5 shadow-2xl flex gap-1">
+                    <div className="px-4 flex items-center border-r border-gray-700/50 mr-1"><Icons.Atom className={`w-5 h-5 mr-2 ${roleColor}`}/><span className="font-bold text-sm text-white">Q-Pharma</span></div>
+                    {menu.map(item => (
+                        <button key={item.id} onClick={() => setPage(item.id)} className={`px-4 py-2 rounded-full text-xs font-medium flex items-center gap-2 transition ${page === item.id ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white'}`}>
+                            <item.icon className="w-4 h-4"/> <span className="hidden sm:inline">{item.label}</span>
+                        </button>
+                    ))}
+                    <button onClick={onLogout} className="p-2 rounded-full text-gray-400 hover:text-red-400 hover:bg-white/5"><Icons.LogOut className="w-4 h-4"/></button>
+                </nav>
+            );
+        };
+
+        // --- MAIN APP ---
+        const MainApp = ({ user, onLogout }) => {
+            const showToast = React.useContext(ToastContext);
+            const [page, setPage] = React.useState('dashboard');
+            const [history, setHistory] = React.useState([]);
+            const [logs, setLogs] = React.useState([]);
+            const [reportData, setReportData] = React.useState(null);
+            const [userKey, setUserKey] = React.useState(localStorage.getItem('qpharma_key') || '');
+            const isMounted = React.useRef(true);
+
+            React.useEffect(() => {
+                return () => { isMounted.current = false; };
+            }, []);
+
+            React.useEffect(() => {
+                if(user) document.body.className = `theme-${user.role}`;
+                const unsub = auth.onAuthStateChanged(u => {
+                    if(u && isMounted.current) db.collection('artifacts').doc('local').collection('users').doc(u.uid).collection('simulations').orderBy('createdAt','desc').onSnapshot(s => {
+                        if (isMounted.current) setHistory(s.docs.map(d=>d.data()));
+                    });
+                });
+                return () => unsub();
+            }, [user]);
+
+            const runSimulation = async (prompt, params) => {
+                if (!isMounted.current) return;
+                setPage('processing');
+                setLogs([{ msg: 'Initializing...' }]);
+                
+                const addLog = (msg) => {
+                    if (isMounted.current) setLogs(p => [...p, {msg}]);
+                };
+                
+                if (user.role === 'researcher') {
+                    addLog(`Initializing Reaction Chamber (Temp: ${params.temp}°C, pH: ${params.ph})...`);
+                    await new Promise(r => setTimeout(r, 800));
+                    addLog("Solvent system equilibrated.");
+                } else if (user.role === 'scientist') {
+                    addLog(`Configuring ${params.pipelineMode} pipeline...`);
+                    await new Promise(r => setTimeout(r, 500));
+                    addLog(`Allocating ${params.nodes} cloud nodes...`);
+                    await new Promise(r => setTimeout(r, 800));
+                    addLog(`Batch processing ${params.librarySize} candidates...`);
+                } else {
+                    addLog("Loading course module...");
+                }
+
+                if (!isMounted.current) return;
+                await new Promise(r => setTimeout(r, 1000));
+                if (!isMounted.current) return;
+                addLog("Running Generative AI Model...");
+                
+                // --- ROBUST CALL WITH FAILSAFE ---
+                let molData = await callGemini(prompt, "Scientist", userKey);
+                
+                // Check if data is valid; if not, use internal fallback
+                if (!molData || !molData.MoleculeGen) {
+                    const mockMolecules = [
+                        { name: "Gefitinib-Analog-X", smiles: "Complex-1" },
+                        { name: "Acetylsalicylic-Derivative", smiles: "Aspirin-1" },
+                        { name: "Trimethylxanthine-Beta", smiles: "Caffeine-1" },
+                        { name: "Imatinib-Variant-IV", smiles: "Complex-2" },
+                        { name: "Paclitaxel-Mimic", smiles: "Macro-1" },
+                        { name: "Ibuprofen-Isomer", smiles: "Linear-1" }
+                    ];
+                    const randomMol = mockMolecules[Math.floor(Math.random() * mockMolecules.length)];
+                    molData = {
+                        MoleculeGen: [{ name: randomMol.name, smiles: randomMol.smiles, drugLikeness: 0.8 + Math.random()*0.1 }],
+                        DockMaster: { bindingAffinity: -(7 + Math.random()*4).toFixed(1) },
+                        SynthAI: [{step:1, reactionType:"Condensation"}, {step:2, reactionType:"Purification"}]
+                    };
+                }
+                
+                // Demo Result
+                const result = { 
+                    MoleculeGen: [molData.MoleculeGen[0]], 
+                    DockMaster: molData.DockMaster,
+                    params: params 
+                };
+                
+                if(user) await db.collection('artifacts').doc('local').collection('users').doc(user.uid).collection('simulations').add({ prompt, result, params, createdAt: new Date() });
+                
+                addLog("Analysis Complete.");
+                if (isMounted.current) showToast("Simulation Successful");
+                
+                setTimeout(() => { 
+                    if (isMounted.current) {
+                        setReportData(result); 
+                        setPage('report'); 
+                    }
+                }, 1000);
+            };
+
+            const NavbarWrapper = ({children}) => (
+                <div className="min-h-screen">
+                    <Navbar user={user} page={page} setPage={setPage} onLogout={onLogout} />
+                    {children}
+                </div>
+            );
+
+            return (
+                <NavbarWrapper>
+                    <div className="pt-20">
+                        {page === 'dashboard' && (user.role==='student' ? <StudentDashboard user={user} setPage={setPage} history={history}/> : user.role==='researcher' ? <ResearcherDashboard user={user} setPage={setPage} history={history} showToast={showToast} /> : <ScientistDashboard user={user} setPage={setPage} history={history} showToast={showToast} />)}
+                        {page === 'new-sim' && <NewSimulation user={user} onRun={(p, params) => runSimulation(p, params)} loading={false} />}
+                        {page === 'processing' && <ProcessingView logs={logs} />}
+                        {(page === 'report' || page.view === 'report') && <ReportView data={page.view === 'report' ? page.data : reportData} />}
+                        {page === 'settings' && <Settings userKey={userKey} setUserKey={setUserKey} user={user} />}
+                    </div>
+                </NavbarWrapper>
+            );
+        };
+
+        const App = () => {
+            const [user, setUser] = React.useState(null);
+            const handleAuth = async (e, p, r) => { await auth.signInWithEmailAndPassword(e, p, r); setUser(auth.currentUser); };
+            const handleLogout = async () => { await auth.signOut(); setUser(null); };
+
+            if(!user) return <AuthPage onAuth={handleAuth} />;
+
+            return (
+                <ToastProvider>
+                    <MainApp user={user} onLogout={handleLogout} />
+                </ToastProvider>
+            );
+        };
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
